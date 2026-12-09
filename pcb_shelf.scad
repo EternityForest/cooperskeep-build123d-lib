@@ -28,6 +28,14 @@ RIDGE     = 2.5;      // ridge width left between troughs
 T_DRAFT   = 4;        // trough draft (deg, narrower toward bottom)
 T_ROUND   = 3;        // trough floor fillet
 
+// weight-saving perforations
+PUNCH     = true;
+HEX_W     = 8;        // hole width (mm)
+HEX_H     = 12.8;     // hole height (mm)  (8 x 1.6, "squeezed")
+HEX_GAP   = 2.4;      // material between holes (mm)
+HEX_MARGIN= 4;        // solid frame left on every edge of a punched surface
+RIDGE_Z0  = 2.0;      // solid floor kept under the divider punches
+
 SEG       = 16;       // rounded-corner tessellation
 
 // ----------------------------- derived ---------------------------------------
@@ -75,6 +83,27 @@ module pcb_shelf() {
                               z_bot = FLOOR_T, z_top = BASE_H,
                               draft = T_DRAFT, r = T_R,
                               floor_fillet = T_ROUND, seg = SEG);
+
+        // ---- weight-saving perforations (dividers + back/side walls) --------
+        if (PUNCH) {
+            WZ0 = BASE_H;                 // thin wall starts at the top of the base
+            WH  = I_HEIGHT - BASE_H;      // ...and runs to just below the lip support
+            // back wall (thickness along Y)
+            translate([ 0, ENV_D/2, WZ0 ])
+                weight_saving_punch_squeezed_hexagon(
+                    ENV_W, WH, GF_WALL + 4, HEX_W, HEX_H, HEX_GAP, margin = HEX_MARGIN);
+            // side walls (thickness along X) - punch along X with zrot(90)
+            for (sx = [-1, 1])
+                translate([ sx * ENV_W/2, 0, WZ0 ])
+                    zrot(90)
+                        weight_saving_punch_squeezed_hexagon(
+                            ENV_D, WH, GF_WALL + 4, HEX_W, HEX_H, HEX_GAP, margin = HEX_MARGIN);
+            // dividers (ridges between troughs), punched through along Y
+            for (k = [0 : N_TROUGHS - 2])
+                translate([ 0, CY_BACK - (N_TROUGHS - 1 - k) * SPACING - SPACING/2, RIDGE_Z0 ])
+                    weight_saving_punch_squeezed_hexagon(
+                        IN_W, BASE_H - RIDGE_Z0, RIDGE + 8, HEX_W, HEX_H, HEX_GAP, margin = HEX_MARGIN);
+        }
 
         // tiled stacking lip (leaves the natural bumps between tiles)
         gridfinity_stacking_lip_tool(H_UNITS, W_UNITS, D_UNITS, seg = SEG);

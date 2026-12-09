@@ -182,6 +182,49 @@ inner-space floor fillet and any top material — without it you get thin sliver
 where the trough meets a filleted wall/floor.  Intended to be **cut** out of
 solid material — the ridges between troughs are simply what is left behind.
 
+### `weight_saving_punch_squeezed_hexagon(x, z, punch_length, hex_w, hex_h, gap, chamfer, fillet)` — module
+A **perforation tool** for lightening panels.  Fills an `x`-wide by `z`-tall
+region with **staggered rows of squeezed hexagons** and extrudes them
+`punch_length` deep (centred on `y = 0`), ready to **subtract** from a divider,
+back wall or side wall.
+
+The hexagon (the punched hole) is a vertically elongated hexagon with **flat top
+and bottom, 45° corner cuts and vertical sides**, every corner filleted
+(`_squeezed_hex(w, h, c, fr)`).
+
+Packing rules:
+
+* **even rows are flush to the left/right boundary** and the top row touches the
+  top — "sides touching boundary, tips just touch the boundary";
+* **odd rows are staggered** by half a pitch with one fewer hex — no vertical
+  alignment between rows;
+* **leftover width is spread evenly** as gaps between the hexes;
+* rows run downward and are clipped to the region, so **the bottom is not
+  aligned** to anything.
+
+Parameters (all but `x, z, punch_length` optional):
+
+| param | default | meaning |
+|---|---|---|
+| `hex_w`, `hex_h` | `z/3/1.6`, `z/3` | hexagon size (auto ≈ 3 rows tall) |
+| `gap` | `0.15*hex_w` | gap between hexes |
+| `chamfer` | `0.22*hex_w` | 45° corner cut size |
+| `fillet` | `0.10*hex_w` | corner fillet radius |
+
+Usage (punch through every divider / a wall, for example):
+
+```openscad
+difference() {
+    // ... the panel / wall / divider ...
+    translate([cx, cy, cz])                       // position + orient the region
+        weight_saving_punch_squeezed_hexagon(x=length, z=height, punch_length=thickness+4);
+}
+```
+
+The tool punches **along its local Y**. To punch through a wall whose thickness
+is along X (e.g. a side wall), `zrot(90)` the tool; for a back wall (thickness
+along Y) call it directly.
+
 ---
 
 ## 5. Worked example — `pcb_shelf.scad`

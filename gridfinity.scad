@@ -233,3 +233,83 @@ module gridfinity_trough(cx, cy, x, y, z_bot, z_top,
                   rrpath(sx, sy, rr, seg, cx, cy) ];
     loft(profs, zs);
 }
+
+// ----------------------------------------------------------------------------
+// Weight-saving perforation tool
+// ----------------------------------------------------------------------------
+// A "squeezed hexagon" (as used for lightening panels): a hexagon elongated in
+// Z, with flat top and bottom, 45-degree corner cuts and vertical sides, every
+// corner filleted.  Built as a closed 2D path in (X, Z).
+//
+//   w, h = bounding width / height
+//   c    = 45-degree corner size (horizontal = vertical)
+//   fr   = fillet radius at every corner
+function _squeezed_hex(w, h, c, fr) =
+    let(
+        cc = min(c, 0.45 * min(w, h)),
+        pts = [
+            [ w/2,       h/2 - cc], [ w/2,       -h/2 + cc],
+            [ w/2 - cc, -h/2],      [-w/2 + cc, -h/2],
+            [-w/2,      -h/2 + cc], [-w/2,       h/2 - cc],
+            [-w/2 + cc,  h/2],      [ w/2 - cc,  h/2] ],
+        rmax = 0.5 * min( min(w, h) - 2 * cc - 0.2, cc * 1.3 ))
+    round_corners(pts, radius = max(0, min(fr, rmax)));
+
+// weight_saving_punch_squeezed_hexagon(x, z, punch_length, ...)
+//   Creates staggered rows of squeezed hexagon holes filling an x (wide) by
+//   z (tall) region, extruded `punch_length` deep (centred on y = 0), ready to
+//   SUBTRACT from a divider or wall to lighten it.
+//
+//   * even rows are flush to the left/right boundary and touch the top
+//     ("sides touching boundary", "tips just touch the boundary"),
+//   * odd rows are staggered by half a pitch with one fewer hex (no vertical
+//     alignment between rows),
+//   * the leftover width is spread evenly as gaps between the hexes,
+//   * rows run downward and are clipped to the region, so the bottom is not
+//     aligned to anything.
+//
+//   hex_w / hex_h  hexagon size (default derived from z: ~3 rows tall)
+//   gap            gap between hexes (default 0.15 * hex_w)
+//   chamfer        45-degree corner size (default 0.22 * hex_w)
+//   fillet         corner fillet radius (default 0.10 * hex_w)
+module weight_saving_punch_squeezed_hexagon(x, z, punch_length,
+        hex_w = 0, hex_h = 0, gap = 0, chamfer = 0, fillet = 0, margin = 0) {
+    $fn = 16;                     // keep the fillet tessellation light (many hexes)
+    // perforate the inner region only, leaving a solid frame `margin` wide on
+    // all four sides (strong outer border, no holes cutting the panel edges)
+    xr = max(0.1, x - 2 * margin);
+    zr = max(0.1, z - 2 * margin);
+    hh = hex_h > 0 ? hex_h : zr / 3;
+    hw = hex_w > 0 ? hex_w : hh / 1.6;
+    gp = gap     > 0 ? gap     : hw * 0.15;
+    ch = chamfer > 0 ? chamfer : hw * 0.22;
+    fr = fillet  > 0 ? fillet  : hw * 0.10;
+
+    nc  = max(1, floor((xr + gp) / (hw + gp)));
+    gapx = nc > 1 ? (xr - nc * hw) / (nc - 1) : 0;
+    ph = hw + gapx;               // horizontal pitch (even rows fill exactly xr)
+    pv = hh + gp;                 // vertical pitch (even gap between rows)
+    ztop = zr - hh / 2;           // top row touches the inner top
+    nrows = ceil(zr / pv) + 1;
+
+    intersection() {
+        translate([ 0, 0, margin ])
+            rotate([90, 0, 0])
+                linear_extrude(height = punch_length, center = true)
+                    for (r = [0 : nrows]) {
+                        zc = ztop - r * pv;
+                        if (zc + hh / 2 > 0.001) {
+                            if (r % 2 == 0)
+                                for (i = [0 : nc - 1])
+                                    translate([ -xr/2 + hw/2 + i * ph, zc ])
+                                        polygon(_squeezed_hex(hw, hh, ch, fr));
+                            else if (nc >= 2)
+                                for (i = [0 : nc - 2])
+                                    translate([ -xr/2 + hw/2 + ph/2 + i * ph, zc ])
+                                        polygon(_squeezed_hex(hw, hh, ch, fr));
+                        }
+                    }
+        // clip to the inset (inner) region only, so the margin stays solid
+        translate([ 0, 0, margin + zr/2 ]) cube([ xr, punch_length + 2, zr ], center = true);
+    }
+}
