@@ -136,43 +136,51 @@ Parameters you tune per part:
 > With a 1.2 mm wall the lip would overhang 1.4 mm.  The 45° taper + rib fills
 > that space so the lip is supported and the walls can stay a clean 1.2 mm.
 
-### Stacking lip — `GF_LIP_KEPT`, `gridfinity_stacking_lip_cutter_1x1()`, `gridfinity_stacking_lip_tool(h, w, d)`
+### Stacking lip — `gridfinity_stacking_lip_cutter_1x1()`, `gridfinity_stacking_lip_tool(h, w, d)`
 
-`GF_LIP_KEPT` is the **cross section of the lip material** in
-`(radial, z)` coordinates, where `x` is measured outward from the rib's inner
-face and `z` from the lip base:
+The lip is produced by carving the **funnel-shaped mouth** out of the top of
+the wall.  The funnel's inner surface follows the spec profile (offset measured
+outward from the rib's inner face):
 
 ```
-inner funnel: (0,0) -> (0.7,0.7) -> (0.7,2.5) -> (2.6,4.4)   (spec surface)
-outer face  : straight at x = 2.6
-top land    : 0.25 mm so the rim is printable, not a knife edge
+(0,0) -> (0.7,0.7) : 45°      z<=0.7 : x = z
+(0.7,0.7)->(0.7,2.5): vertical z<=2.5 : x = 0.7
+(0.7,2.5)->(2.6,4.4): 45°      else   : x = z - 1.8      ->  _lip_off(z)
 ```
 
-`gridfinity_stacking_lip_cutter_1x1()` builds **one cell's worth of the inverse
-lip**: a 41.5 px border frame (width `GF_LIP_DEPTH`) with the kept material swept
-away, leaving the funnel that must be *removed*.  The kept ring is produced with
-BOSL2 `path_sweep(GF_LIP_KEPT, rect(...), closed=true)`.
+`gridfinity_stacking_lip_cutter_1x1()` is a **solid lofted funnel mouth** for one
+cell: a stack of rounded rectangles whose size follows `_lip_off(z)` (the rib
+inner footprint `36.3` grown outward by the funnel offset, `r = 1.15 + offset`),
+lofted with the same `loft()` used everywhere else.  It is **not** a swept ring,
+which is what keeps the corners clean and exact (a `path_sweep` miter at the
+rounded corners produces lens/triangle artifacts — avoid it here).
+
+Two small safety margins:
+
+* `overlap = 0.2` pushes the very bottom of the cutter into the wall so the cut
+  never leaves a zero-thickness (coincident) face; the funnel is exact above it.
+* `land = 0.25` stops the funnel just short of the outer face, leaving a
+  printable rim instead of a knife edge.
 
 `gridfinity_stacking_lip_tool(h, w, d)` **tiles that 1×1 cutter on the 42 mm
 grid** and positions it at `gf_lip_base(h)`.  Subtracting it from the carcass:
 
 * carves the funnel/lip around the **outer** walls (interior cell cutters only
   pass through already-open space, so they do nothing), and
-* because the 1×1 cutters are 41.5 wide but tiled at 42, the **0.5 mm strips
+* because the 1×1 cutters reach only `~41 mm` but are tiled at `42`, the **strips
   between tiles are never cut** — they remain full height and become the
   **locking bumps / frets** on the rim at every cell boundary.  No bumps are
   modelled explicitly; they are the leftover plastic.
 
-> If you ever get "not a 2-manifold" from the lip, the cutter's inner face is
-> exactly coincident with the cavity wall.  The 1×1 cutter overlaps 0.3 mm into
-> the cavity for this reason — keep that overlap.
-
-### `gridfinity_trough(cx, cy, x, y, z_bot, z_top, draft=4, r=3, floor_fillet=3, seg=16)` — module
+### `gridfinity_trough(cx, cy, x, y, z_bot, z_top, draft=4, r=3, floor_fillet=3, overshoot=10, seg=16)` — module
 A reusable **subtractive trough** (a bay).  Box-section channel centered at
 `(cx, cy)`, `x × y` at `z_top`, smaller toward the bottom by `draft` degrees
 (narrower toward the bottom), rounded vertical corners (`r`) and a filleted
-floor (`floor_fillet`).  Intended to be **cut** out of solid material — the
-ridges between troughs are simply what is left behind.
+floor (`floor_fillet`).  Above `z_top` it continues straight up by `overshoot`
+mm (constant top footprint) so the cutter punches cleanly through the
+inner-space floor fillet and any top material — without it you get thin slivers
+where the trough meets a filleted wall/floor.  Intended to be **cut** out of
+solid material — the ridges between troughs are simply what is left behind.
 
 ---
 
@@ -251,6 +259,6 @@ part is that plus `4.75` of feet = `74.4`.
 | Symptom | Cause / fix |
 |---|---|
 | Not a 2-manifold after lip | cutter inner face coincident with cavity wall — keep the 0.3 mm inner overlap in `gridfinity_stacking_lip_cutter_1x1` |
-| Lip sweeps inward/empty | `path_sweep` winding; use BOSL2 `rect()` for the sweep path (as the library does), not a hand-built CCW path |
+| Curved-triangle / lens artifacts in the lip cutter | `path_sweep` mitering a profile around the rounded cell corners; don't sweep — loft rounded rectangles (as `gridfinity_stacking_lip_cutter_1x1` does) |
 | Feet don't sit on the bed | wrap the part in `translate([0,0,GF_BASE_H])` |
 | `skin()` "slices must be specified" | call `loft()` / `skin(..., slices=0)` with equal-length profiles |

@@ -55,10 +55,10 @@ module pcb_shelf() {
         // then +10 mm to guarantee a fully open top)
         gridfinity_bin_inner_space(BASE_H, I_HEIGHT, W_UNITS, D_UNITS, seg = SEG);
 
-        // open the front wall above the front lip (equivalent to a copy of the
-        // inner space brought forward: it removes the front wall only)
-        translate([ 0, -ENV_D / 2 + 1.5, (FRONT_H + CARC_H + 1) / 2 ])
-            cube([ IN_W, 5, CARC_H + 1 - FRONT_H ], center = true);
+        // open the front wall above the front lip with copy of inner space brought forward: it removes the front wall only)
+        translate([0,-20,0]){
+           gridfinity_bin_inner_space(BASE_H, I_HEIGHT, W_UNITS, D_UNITS, seg = SEG);
+        }
 
         // five drafting troughs cut into the solid base
         for (k = [0 : N_TROUGHS - 1])
