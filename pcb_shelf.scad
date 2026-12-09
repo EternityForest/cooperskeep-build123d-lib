@@ -23,9 +23,9 @@ FLOOR_T   = 1.2;      // material left under a trough
 FRONT_H   = BASE_H;   // front wall height (open above)
 
 N_TROUGHS = 5;        // number of front-to-back troughs
+TROUGH_Y  = 22;       // trough width (front-to-back) at the top
 RIDGE     = 2.5;      // ridge width left between troughs
 T_DRAFT   = 4;        // trough draft (deg, narrower toward bottom)
-T_R       = 3;        // trough vertical-corner radius
 T_ROUND   = 3;        // trough floor fillet
 
 SEG       = 16;       // rounded-corner tessellation
@@ -40,8 +40,15 @@ ENV_D     = D_UNITS * GF_GRID - GF_GAP;          // 125.5
 IN_W      = ENV_W - 2 * GF_WALL;                 // interior width
 IN_D      = ENV_D - 2 * GF_WALL;                 // interior depth
 
-PITCH     = IN_D / N_TROUGHS;
-TROUGH_Y  = PITCH - RIDGE;
+// Troughs are packed against the BACK wall (+Y): the back trough's back face
+// sits on the back-wall inner face and its corners match the cavity's inner
+// corner radius, so it aligns perfectly with the back wall and its curves.
+// Whatever depth is left over becomes extra FRONT wall / ledge thickness.
+T_R       = GF_R_CORNER - GF_WALL;            // match cavity inner corner radius
+SPACING   = TROUGH_Y + RIDGE;                 // trough centre-to-centre spacing
+CY_BACK   = IN_D / 2 - TROUGH_Y / 2;          // back face on the back-wall inner face
+FRONT_EXTRA = (CY_BACK - (N_TROUGHS - 1) * SPACING - TROUGH_Y / 2) + IN_D / 2;
+echo(str("Trough front ledge (extra front thickness) = ", FRONT_EXTRA, " mm"));
 
 // ----------------------------- model -----------------------------------------
 module pcb_shelf() {
@@ -60,10 +67,10 @@ module pcb_shelf() {
            gridfinity_bin_inner_space(BASE_H, I_HEIGHT, W_UNITS, D_UNITS, seg = SEG);
         }
 
-        // five drafting troughs cut into the solid base
+        // five drafting troughs packed against the back wall
         for (k = [0 : N_TROUGHS - 1])
             gridfinity_trough(cx = 0,
-                              cy = -IN_D / 2 + PITCH * (k + 0.5),
+                              cy = CY_BACK - (N_TROUGHS - 1 - k) * SPACING,
                               x = IN_W, y = TROUGH_Y,
                               z_bot = FLOOR_T, z_top = BASE_H,
                               draft = T_DRAFT, r = T_R,
