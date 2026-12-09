@@ -10,7 +10,7 @@
 //   openscad -o pcb_shelf.stl pcb_shelf.scad
 // =============================================================================
 
-$fn = 64;
+$fn = 24;
 include <gridfinity.scad>
 
 // ----------------------------- user parameters -------------------------------
@@ -98,9 +98,10 @@ module pcb_shelf() {
                     zrot(90)
                         weight_saving_punch_squeezed_hexagon(
                             ENV_D, WH, GF_WALL + 4, HEX_W, HEX_H, HEX_GAP, margin = HEX_MARGIN);
-            // dividers (ridges between troughs), punched through along Y
+            // dividers (ridges between troughs), punched through along Y.
+            // ridge k sits half a pitch in FRONT of trough k: trough_k + SPACING/2
             for (k = [0 : N_TROUGHS - 2])
-                translate([ 0, CY_BACK - (N_TROUGHS - 1 - k) * SPACING - SPACING/2, RIDGE_Z0 ])
+                translate([ 0, CY_BACK - (N_TROUGHS - 1 - k) * SPACING + SPACING/2, RIDGE_Z0 ])
                     weight_saving_punch_squeezed_hexagon(
                         IN_W, BASE_H - RIDGE_Z0, RIDGE + 8, HEX_W, HEX_H, HEX_GAP, margin = HEX_MARGIN);
         }
