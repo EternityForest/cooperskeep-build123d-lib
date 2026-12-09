@@ -149,7 +149,7 @@ module gridfinity_bin_inner_space(bottom_thickness, height, w, d,
     profs = [ for (z = zs) let(
         dz    = z - bottom_thickness,
         fin   = dz < ff
-                    ? ff - sqrt(max(0, ff * ff - dz * dz))
+                    ? ff - sqrt(max(0, ff * ff - (ff - dz) * (ff - dz)))
                     : 0,
         narrow = z <= height ? 0
                  : z <= height + taper ? (z - height)
@@ -211,22 +211,25 @@ module gridfinity_stacking_lip_tool(h, w, d, seg = 16) {
 //   z_bot .. z_top is the vertical span that is removed.
 // ----------------------------------------------------------------------------
 module gridfinity_trough(cx, cy, x, y, z_bot, z_top,
-                         draft = 4, r = 3, floor_fillet = 3, seg = 16) {
+                         draft = 4, r = 3, floor_fillet = 3,
+                         overshoot = 10, seg = 16) {
     tdz = tan(draft);
-    // sample the floor fillet then continue up straight
-    fzs = [ for (t = [0, .2, .4, .6, .8, .95, 1]) z_bot + floor_fillet * t ];
-    uzs = [ for (t = [0.25, 0.5, 0.75, 1]) lerp(z_bot + floor_fillet, z_top, t) ];
-    zs  = concat(fzs, uzs);
-    n   = len(zs);
-    profs = [ for (k = [0 : n - 1]) let(
-                  z = zs[k],
-                  inset = (z - z_bot) < floor_fillet
-                              ? floor_fillet - sqrt(max(0, floor_fillet*floor_fillet
-                                                        - (z - z_bot)*(z - z_bot)))
-                              : 0,
-                  sx = x - 2 * inset - 2 * tdz * (z_top - z),
-                  sy = y - 2 * inset - 2 * tdz * (z_top - z),
-                  rr = min(r, sx/2 - 0.01, sy/2 - 0.01))
-                  rrpath(sx, sy, max(rr, 0.2), seg, cx, cy) ];
+    ff  = floor_fillet;
+    // floor-fillet samples, then straight up the (drafted) walls, then a
+    // straight `overshoot` section above z_top so the cutter punches cleanly
+    // through the inner-space floor fillet and any material at the top.
+    fzs = [ for (t = [0, .2, .4, .6, .8, .95, 1]) z_bot + ff * t ];
+    uzs = [ for (t = [0.25, 0.5, 0.75, 1]) lerp(z_bot + ff, z_top, t) ];
+    zs  = concat(fzs, uzs, [ z_top + overshoot ]);
+    profs = [ for (z = zs) let(
+                  zc  = min(z, z_top),
+                  dc  = zc - z_bot,
+                  fin = dc < ff
+                            ? ff - sqrt(max(0, ff * ff - (ff - dc) * (ff - dc)))
+                            : 0,
+                  sx  = x - 2 * fin - 2 * tdz * (z_top - zc),
+                  sy  = y - 2 * fin - 2 * tdz * (z_top - zc),
+                  rr  = max(0.2, min(r, sx / 2 - 0.01, sy / 2 - 0.01)))
+                  rrpath(sx, sy, rr, seg, cx, cy) ];
     loft(profs, zs);
 }
