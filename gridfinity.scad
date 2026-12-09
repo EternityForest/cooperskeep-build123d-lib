@@ -164,41 +164,35 @@ module gridfinity_bin_inner_space(bottom_thickness, height, w, d,
 // ----------------------------------------------------------------------------
 // Stacking lip
 // ----------------------------------------------------------------------------
-// Kept-lip cross section in (x = radial outward from the rib inner face,
-// z = height above lip base).  Inner surface is the spec funnel
-// (0,0)->(0.7,0.7)->(0.7,2.5)->(2.6,4.4); outer face straight; small top land
-// so the rim is printable rather than a knife edge.
-GF_LIP_KEPT = [
-    [0.00, 0.00],
-    [GF_LIP_DEPTH, 0.00],
-    [GF_LIP_DEPTH, GF_LIP_H],
-    [GF_LIP_DEPTH - 0.25, GF_LIP_H],
-    [0.70, 2.50],
-    [0.70, 0.70],
-];
+// Funnel offset of the spec stacking lip, measured outward from the rib's
+// inner face, as a function of height z above the lip base:
+//   (0,0)   -> (0.7,0.7) : 45 deg    z <= 0.7 : x = z
+//   (0.7,0.7)->(0.7,2.5) : vertical  z <= 2.5 : x = 0.7
+//   (0.7,2.5)->(2.6,4.4) : 45 deg    else     : x = z - 1.8
+function _lip_off(z) =
+    z <= 0.7 ? z : z <= 2.5 ? 0.7 : z - 1.8;
 
 // One reusable 1x1 inverse-lip cutter, centered on a cell, z = 0 at the lip
-// base.  When tiled at the 42 mm grid and subtracted from the carcass it forms
-// the stacking lip; the plastic left in the 0.5 mm gaps between tiles becomes
-// the locking bumps/frets along the rim.
-module gridfinity_stacking_lip_cutter_1x1(seg = 16) {
-    // NB: use BOSL2 rect() for the sweep path (its winding makes the profile
-    // extend outward from the path, which is what we want).
-    ring_path = rect([ GF_TOP - 2 * GF_LIP_DEPTH, GF_TOP - 2 * GF_LIP_DEPTH ],
-                     rounding = GF_R_CORNER - GF_LIP_DEPTH);
-    difference() {
-        // Border frame of width GF_LIP_DEPTH around the cell (what the lip lives in)
-        difference() {
-            cuboid([ GF_TOP, GF_TOP, GF_LIP_H + 0.02 ], anchor = BOT);
-            // inner overlap of 0.3 mm into the cavity on each side so the cut
-            // never leaves a zero-thickness (coincident) face behind
-            up(-0.5) cuboid([ GF_TOP - 2 * GF_LIP_DEPTH - 0.6,
-                              GF_TOP - 2 * GF_LIP_DEPTH - 0.6,
-                              GF_LIP_H + 2 ], anchor = BOT);
-        }
-        // Remove the part we KEEP (the real lip), leaving the funnel to carve.
-        path_sweep(GF_LIP_KEPT, ring_path, closed = true, normal = UP);
-    }
+// base.  It is a solid *lofted funnel mouth*: subtracting it from the top of
+// the wall carves the funnel-shaped stacking lip.  Built from lofted rounded
+// rectangles (no path sweep) so the corners are clean and exact.
+//
+// `overlap` pushes the very bottom 0.2 mm into the wall so the cut never leaves
+// a zero-thickness/coincident face; `land` keeps a printable rim at the top.
+//
+// Tiled at the 42 mm grid: the cell cutters leave ~1 mm strips of plastic in
+// the gaps between them, which become the locking bumps/frets along the rim.
+module gridfinity_stacking_lip_cutter_1x1(seg = 16, land = 0.25, overlap = 0.2) {
+    inner = GF_TOP - 2 * GF_LIP_DEPTH;      // 36.3  rib inner footprint
+    r0    = GF_R_CORNER - GF_LIP_DEPTH;     // 1.15  rib inner corner radius
+    dmax  = GF_LIP_DEPTH - land;            // 2.35  leave `land` at the rim
+    zcap  = dmax + 1.8;                     // z where the funnel reaches dmax
+    zs    = [ 0, 0.7, 2.5, zcap, GF_LIP_H + 0.5 ];
+    loft([ for (z = zs) let(
+              base = overlap * max(0, 1 - z / 0.7),
+              d    = min(_lip_off(min(z, GF_LIP_H)) + base, dmax))
+              rrpath(inner + 2 * d, inner + 2 * d, r0 + d, seg) ],
+         zs);
 }
 
 // Tiled stacking-lip tool, pre-positioned for a w x d bin of h height units.
