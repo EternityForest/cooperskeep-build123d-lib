@@ -1,0 +1,52 @@
+# Gridfinity parts with build123d
+
+Spec-accurate, reusable Gridfinity parts built with
+[build123d](https://build123d.readthedocs.io/) / OpenCASCADE, managed by
+[uv](https://docs.astral.sh/uv/). This is a port of the original OpenSCAD +
+BOSL2 library (`gridfinity.scad`, kept for reference) to a faster, exact solid
+modeler.
+
+Every part is assembled from rounded-rectangle lofts and reusable cutters:
+
+| Piece | Module | Role |
+|---|---|---|
+| Base foot | `gridfinity.foot` | reusable 1×1 foot, big face on `z = 0`, body below |
+| Outer volume | `gridfinity.outer` | rounded carcass from foot-top plane up to lip top |
+| Inner space | `gridfinity.inner_space` | cavity cutter with floor fillet, taper and lip-support rib |
+| Stacking lip | `gridfinity.lip` | negative funnel cutter, tiled on the 42 mm grid |
+| Trough | `gridfinity.trough` | subtractive bay cutter with draft and filleted floor |
+| Weight saving | `gridfinity.perforation` | staggered squeezed-hex punch |
+
+## Quickstart
+
+```bash
+uv sync
+uv run pytest
+uv run pcb-shelf --out build/pcb_shelf.stl
+```
+
+The worked example is `src/gridfinity/examples/pcb_shelf.py`; its
+`PcbShelfParams` dataclass is the place to start for a variant (change cell
+counts, base height, trough count, perforation sizes, ...).
+
+## Coordinate convention
+
+* `base_foot()` / `tiled_feet()`: big 41.5 × 41.5 face on `z = 0`, body hangs
+  DOWN to `z = -4.75`, plus a small overlap above `z = 0`.
+* `outer_shape()`, `bin_inner_space()`, `stacking_lip_tool()`: sit ON the
+  foot-top plane (`z = 0`) and grow upward.
+
+```python
+from build123d import Pos
+from gridfinity import (
+    GF_BASE_H, base_foot, bin_inner_space, outer_shape,
+    stacking_lip_tool, tiled_feet,
+)
+
+part = outer_shape(10, 5, 3) + tiled_feet(5, 3)
+part -= bin_inner_space(1.2, 60.85, 5, 3)
+part -= stacking_lip_tool(10, 5, 3)
+bed_ready = Pos(0, 0, GF_BASE_H) * part   # feet on the print bed
+```
+
+See `SKILL.md` for the full authoring guide and API reference.
