@@ -15,6 +15,7 @@ Every part is assembled from rounded-rectangle lofts and reusable cutters:
 | Inner space | `gridfinity.inner_space` | cavity cutter with floor fillet, taper and lip-support rib |
 | Stacking lip | `gridfinity.lip` | negative funnel cutter, tiled on the 42 mm grid |
 | Trough | `gridfinity.trough` | subtractive bay cutter with draft and filleted floor |
+| Grip flute | `gridfinity.grips` | subtractive rounded-end groove with a chamfered floor |
 | Weight saving | `gridfinity.perforation` | staggered squeezed-hex punch |
 
 ## Quickstart

@@ -9,6 +9,7 @@ from gridfinity import (
     bin_inner_space,
     base_foot,
     carcass_height,
+    grip_groove,
     lip_base,
     outer_shape,
     stacking_lip_cutter_1x1,
@@ -16,7 +17,7 @@ from gridfinity import (
     trough,
     weight_saving_punch_squeezed_hexagon,
 )
-from gridfinity.examples.pcb_shelf import build_pcb_shelf
+from gridfinity.examples.pcb_shelf import PcbShelfParams, build_pcb_shelf
 
 
 def size(part):
@@ -78,6 +79,21 @@ def test_rib_fillet_ignored_without_extra_rib_thickness():
     assert default.volume == pytest.approx(base.volume, abs=1e-6)
 
 
+def test_grip_groove_geometry():
+    cutter = grip_groove(100.0, 3.0, 0.8, chamfer=0.6)
+    assert cutter.is_valid
+    assert cutter.volume > 0
+    bb = cutter.bounding_box()
+    assert (bb.size.X, bb.size.Y, bb.size.Z) == pytest.approx(
+        (100.0, 1.0, 3.0), abs=1e-6
+    )
+
+    # The chamfer removes the sharp floor corners, so it cuts less material
+    # than the plain stadium prism.
+    plain = grip_groove(100.0, 3.0, 0.8, chamfer=0.0)
+    assert cutter.volume < plain.volume
+
+
 def test_rib_fillet_adds_material_to_the_rib():
     sharp = bin_inner_space(
         31.2, carcass_height(10), 5, 3, extra_rib_thickness=2.0, rib_fillet=0.0
@@ -88,6 +104,12 @@ def test_rib_fillet_adds_material_to_the_rib():
     assert rounded.is_valid
     assert rounded.volume < sharp.volume
 
+
+
+def test_pcb_shelf_grip_flutes_cut_material():
+    with_grips = build_pcb_shelf()
+    no_grips = build_pcb_shelf(PcbShelfParams(grip_count=0))
+    assert with_grips.volume < no_grips.volume
 
 
 def test_pcb_shelf_dimensions():

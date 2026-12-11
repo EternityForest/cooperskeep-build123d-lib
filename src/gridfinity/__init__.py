@@ -15,6 +15,7 @@ from .constants import (
     lip_base,
 )
 from .foot import base_foot, tiled_feet
+from .grips import grip_groove
 from .inner_space import bin_inner_space
 from .lip import lip_offset, stacking_lip_cutter_1x1, stacking_lip_tool
 from .outer import outer_shape
@@ -36,6 +37,7 @@ __all__ = [
     "base_foot",
     "bin_inner_space",
     "carcass_height",
+    "grip_groove",
     "lip_base",
     "lip_offset",
     "loft_profiles",

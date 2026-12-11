@@ -25,6 +25,7 @@ from gridfinity import (
     GF_WALL,
     bin_inner_space,
     carcass_height,
+    grip_groove,
     lip_base,
     outer_shape,
     stacking_lip_tool,
@@ -63,6 +64,15 @@ class PcbShelfParams:
 
     punch: bool = True
     ridge_z0: float = 2.0  # solid floor kept under the divider punches
+
+    # Grip flutes on the outside of the side and back walls.
+    grip_count: int = 2
+    grip_height: float = 3.0
+    grip_gap: float = 2.0
+    grip_top: float = 3.0  # top of the top flute, below the lip top
+    grip_depth: float = 0.8
+    grip_inset: float = 12.0  # from each sharp envelope corner
+    grip_chamfer: float = 0.6  # on the flute's inset (floor) face
 
 
 def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
@@ -182,6 +192,35 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
                 p.ridge + 8,
                 margin=4,
             )
+
+    # Grip flutes: two rounded-end grooves on each side and the back, starting
+    # below the lip top.  Groove lengths stop 12 mm short of the sharp envelope
+    # corners, so both ends land on the flat part of each wall.
+    side_len = env_d - 2 * p.grip_inset
+    back_len = env_w - 2 * p.grip_inset
+    for k in range(p.grip_count):
+        cz = (
+            carcass_height(h)
+            - p.grip_top
+            - p.grip_height / 2
+            - k * (p.grip_height + p.grip_gap)
+        )
+        flute = grip_groove(
+            back_len,
+            p.grip_height,
+            p.grip_depth,
+            chamfer=p.grip_chamfer,
+        )
+        body -= Pos(0, env_d / 2, cz) * flute
+
+        side_flute = grip_groove(
+            side_len,
+            p.grip_height,
+            p.grip_depth,
+            chamfer=p.grip_chamfer,
+        )
+        for sx in (-1, 1):
+            body -= Pos(sx * env_w / 2, 0, cz) * Rot(0, 0, -sx * 90) * side_flute
 
     body -= stacking_lip_tool(h, w, d)
     return body

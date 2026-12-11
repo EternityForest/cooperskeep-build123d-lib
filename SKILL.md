@@ -211,6 +211,17 @@ the inner-space floor fillet and any top material — without it you get thin
 slivers where the trough meets a filleted wall/floor.  Cut it out of solid
 material; the ridges between troughs are simply what is left behind.
 
+### `grip_groove(length, height, depth, chamfer=0.6, end_radius=None, overshoot=0.2)` → `Part`
+A reusable **subtractive grip flute**: a rounded-end (stadium) prism, `length`
+along X and `height` along Z, cutting `depth` into -Y from the wall face at
+`y = 0` (local +Y overshoots by `overshoot` so the groove opens cleanly).  The
+inset face at `y = -depth` is chamfered 45° by `chamfer` mm all round, so the
+groove has no sharp internal corner and is easier to print and clean.
+`end_radius` defaults to `height / 2` for fully rounded ends.
+
+Place it on the back wall with `Pos(0, env_d / 2, z) * grip_groove(...)`; rotate
+`Rot(0, 0, ∓90)` for the right/left side walls.  Cut it out of the outer wall.
+
 ### `weight_saving_punch_squeezed_hexagon(x, z, punch_length, hex_w=14, hex_h=8, gap=4, chamfer=0, corner_fillet=3, margin=3.2)` → `Compound`
 A **perforation tool** for lightening panels.  Fills an `x`-wide by `z`-tall
 region (centred on X, starting at local `z = 0`) with **staggered rows of
@@ -277,6 +288,9 @@ Key parameters on `PcbShelfParams`:
 | `extra_rib_thickness` | 3.2 | deep rib for a non-stacking shelf; would break BRIX-extension stacking |
 | `rib_fillet` | 2.4 | rounds the rib's inner corners when `extra_rib_thickness > 0` |
 | `trough_y`, `ridge`, `n_troughs` | 22, 2.5, 5 | bay footprint, divider width, count |
+| `grip_count`, `grip_height`, `grip_gap` | 2, 3, 2 | grip flutes per face and their vertical stack |
+| `grip_top`, `grip_depth`, `grip_inset` | 3, 0.8, 12 | band offset below the lip top, cut depth, corner clearance |
+| `grip_chamfer` | 0.6 | 45° chamfer on each flute's inset face |
 
 Because the side walls are thicker than before, the troughs use
 `trough_r = GF_R_CORNER - side_wall` so their corner radius matches the narrower
@@ -285,7 +299,7 @@ the lower-side-wall punches are bounded to each trough's straight opening
 (`trough_y - 2*trough_r`) to clear the divider walls and fillets.
 
 Build order matches the mental model: **carcass + feet → hollow → cut troughs →
-perforate → carve lip.**
+perforate → cut grip flutes → carve lip.**
 
 ---
 
@@ -297,6 +311,7 @@ outer_shape ─┬─ add ─ tiled_feet
                                                negative wall opens a side)
                           trough × n          (bays into a solid base)
                           weight_saving_...   (perforations)
+                          grip_groove × n     (flutes into side/back walls)
                           stacking_lip_tool   (lip + bumps)
 ```
 
