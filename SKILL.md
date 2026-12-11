@@ -118,7 +118,7 @@ Rounded-vertical-corner carcass.  Width `w*42 - 0.5`, depth `d*42 - 0.5`,
 height `carcass_height(h)`, sitting on `z = 0`, ready for the inner-space and
 lip cutters.
 
-### `bin_inner_space(bottom_thickness, height, w, d, wall=GF_WALL, rib_height=3.0, extra_rib_thickness=0.0, floor_fillet=2.0)` → `Part`
+### `bin_inner_space(bottom_thickness, height, w, d, wall=GF_WALL, rib_height=3.0, extra_rib_thickness=0.0, rib_fillet=2.4, floor_fillet=2.0)` → `Part`
 The cavity cutter — **the main API**, sized by the bin's *finished* height.
 
 | param | meaning |
@@ -129,6 +129,7 @@ The cavity cutter — **the main API**, sized by the bin's *finished* height.
 | `wall` | one thickness for all four sides, **or** a `(left, back, right, front)` tuple in clockwise / western-reading order: left = -X, back = +Y, right = +X, front = -Y |
 | `rib_height` | straight lip-support rib height immediately below the lip (default 3.0) |
 | `extra_rib_thickness` | adds to the rib thickness. Keep `0` for a stackable part — **any positive value makes the rib deeper than the 2.6 mm lip and breaks Gridfinity BRIX-extension stackability** |
+| `rib_fillet` | minimum plan-view radius at the rib's inner corners (default 2.4). **Adds material** at the concave 90° corners where the rib's side walls meet, so the top opening is a rounded square hole instead of a sharp one. Ignored unless `extra_rib_thickness > 0` |
 | `floor_fillet` | radius rounding the cavity floor-to-wall corner |
 
 Going up, the cutter provides: a small floor fillet; a straight cavity with the
@@ -138,6 +139,13 @@ longer one); a straight rib of `GF_LIP_DEPTH + extra_rib_thickness`; and an extr
 `~1 mm` above the top so the cavity is cut fully open.  Everything else — lip
 base, rib bottom, cavity centre/radius, the taper starts — is derived from
 `height`, `wall`, `rib_height` and `extra_rib_thickness`.
+
+When `extra_rib_thickness > 0` the rib's natural plan-view corner radius shrinks
+(near-sharp), so `rib_fillet` raises it — **adding material** on the concave
+vertical corners where the rib's side walls meet.  The radius ramps in across
+the 45° taper, so the lower cavity is untouched and the top opening is a rounded
+square hole.  Set `rib_fillet=0` for sharp corners; it is ignored when
+`extra_rib_thickness` is `0`.
 
 **Negative walls open a side.**  A negative entry in `wall` extends the cavity
 outward past that side's envelope face, removing the wall there (no taper, no
@@ -247,6 +255,7 @@ body -= bin_inner_space(
     wall=walls,
     rib_height=p.rib_height,
     extra_rib_thickness=p.extra_rib_thickness,
+    rib_fillet=p.rib_fillet,
 )
 
 # five drafting troughs, packed against the back wall
@@ -265,7 +274,8 @@ Key parameters on `PcbShelfParams`:
 | `back_wall` | `GF_WALL` | back wall thickness |
 | `front_open` | -20.0 | negative front wall → open front above `base_h` |
 | `rib_height` | 3.0 | lip-support rib height |
-| `extra_rib_thickness` | 0.0 | keep 0 for stackable parts |
+| `extra_rib_thickness` | 3.2 | deep rib for a non-stacking shelf; would break BRIX-extension stacking |
+| `rib_fillet` | 2.4 | rounds the rib's inner corners when `extra_rib_thickness > 0` |
 | `trough_y`, `ridge`, `n_troughs` | 22, 2.5, 5 | bay footprint, divider width, count |
 
 Because the side walls are thicker than before, the troughs use
@@ -314,6 +324,8 @@ tall, and the printed part is that plus `4.75` of feet = `74.4`.
 * **Non-stackable extra rib:** `extra_rib_thickness > 0` thickens the rib beyond
   the 2.6 mm lip — useful for a deep rib, but it **breaks BRIX-extension
   stackability** (stacked bins won't seat).  Leave it `0` for normal bins.
+  Pair it with `rib_fillet` (default 2.4) so the rib's inner corners stay rounded
+  instead of clamping to near-sharp.
 * **More/fewer bays:** loop `trough` over `n`, distributing across the interior
   depth.
 * **Deeper draft:** raise `draft` on `trough`.

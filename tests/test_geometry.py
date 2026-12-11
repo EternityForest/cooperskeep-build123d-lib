@@ -72,6 +72,24 @@ def test_cutters_are_valid_solids():
         assert cutter.volume > 0
 
 
+def test_rib_fillet_ignored_without_extra_rib_thickness():
+    base = bin_inner_space(31.2, carcass_height(10), 5, 3, rib_fillet=0.0)
+    default = bin_inner_space(31.2, carcass_height(10), 5, 3, rib_fillet=2.4)
+    assert default.volume == pytest.approx(base.volume, abs=1e-6)
+
+
+def test_rib_fillet_adds_material_to_the_rib():
+    sharp = bin_inner_space(
+        31.2, carcass_height(10), 5, 3, extra_rib_thickness=2.0, rib_fillet=0.0
+    )
+    rounded = bin_inner_space(
+        31.2, carcass_height(10), 5, 3, extra_rib_thickness=2.0, rib_fillet=2.4
+    )
+    assert rounded.is_valid
+    assert rounded.volume < sharp.volume
+
+
+
 def test_pcb_shelf_dimensions():
     part = build_pcb_shelf()
     assert part.is_valid

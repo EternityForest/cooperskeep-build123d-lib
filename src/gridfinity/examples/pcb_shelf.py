@@ -53,6 +53,7 @@ class PcbShelfParams:
     front_open: float = -20.0
     rib_height: float = 3.0
     extra_rib_thickness: float = 3.2
+    rib_fillet: float = 6  # rounds the rib's inner corners (extra rib only)
 
     n_troughs: int = 5
     trough_y: float = 22.0  # trough width (front-to-back) at the top
@@ -95,6 +96,7 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
         wall=walls,
         rib_height=p.rib_height,
         extra_rib_thickness=p.extra_rib_thickness,
+        rib_fillet=p.rib_fillet,
     )
 
     for k in range(p.n_troughs):

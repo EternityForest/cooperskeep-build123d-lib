@@ -38,6 +38,7 @@ def bin_inner_space(
     wall: WallSpec = GF_WALL,
     rib_height: float = 3.0,
     extra_rib_thickness: float = 0.0,
+    rib_fillet: float = 2.4,
     floor_fillet: float = 2.0,
 ) -> Part:
     """Cavity cutter for a ``w x d`` bin.
@@ -56,6 +57,13 @@ def bin_inner_space(
     ``extra_rib_thickness`` adds to the rib's thickness; keep it ``0`` for a
     stackable Gridfinity part, because any positive value makes the rib deeper
     than the 2.6 mm lip and breaks BRIX-extension stackability.
+
+    ``rib_fillet`` rounds the rib's inner plan-view corners by **adding
+    material**: the concave 90-degree corners where the rib's side walls meet,
+    so the top opening reads as a rounded square hole instead of a sharp one.
+    It is only applied when ``extra_rib_thickness`` is positive (otherwise the
+    natural corner radius is already large enough) and ramps in over the taper
+    so the lower cavity is unchanged.
 
     Everything else is derived: the lip base, a 45-degree taper from each
     side's wall to the rib thickness, the cavity centre/radius, and an open
@@ -84,6 +92,22 @@ def bin_inner_space(
 
     starts = [taper_start(side_wall) for side_wall in walls]
 
+    # Only fillet the rib when it is actually thickened; otherwise the natural
+    # corner radius is already generous.  The blend runs from the earliest taper
+    # start up to the rib so the lower cavity stays untouched.
+    rib_fillet = (
+        float(rib_fillet) if extra_rib_thickness > 0 and rib_fillet > 0 else 0.0
+    )
+    fillet_start = min((start for start in starts if start != math.inf), default=None)
+    natural_start = 0.0
+    fillet_slope = 0.0
+    if rib_fillet and fillet_start is not None:
+        natural_start = GF_R_CORNER - max(0.0, max(walls))
+        natural_rib = max(0.2, GF_R_CORNER - max(0.0, rib_thickness))
+        rib_fillet = max(rib_fillet, natural_rib)
+        if rib_bottom > fillet_start:
+            fillet_slope = (rib_fillet - natural_start) / (rib_bottom - fillet_start)
+
     def wall_offset(side_wall: float, start: float, z: float) -> float:
         """Inward offset of one side at height ``z``."""
         if side_wall < 0:
@@ -102,8 +126,19 @@ def bin_inner_space(
             return 0.0
         return ff - math.sqrt(max(0.0, ff * ff - (ff - dz) ** 2))
 
+    def rib_fillet_at(z: float) -> float:
+        """Rib-fillet radius at height ``z`` (0 below the taper)."""
+        if not rib_fillet or fillet_start is None or z <= fillet_start:
+            return 0.0
+        if z >= rib_bottom:
+            return rib_fillet
+        return natural_start + fillet_slope * (z - fillet_start)
+
     zs = [bottom_thickness + ff * t for t in (0.0, 0.3, 0.6, 0.85, 1.0)]
     zs += [start for start in starts if bottom_thickness < start < rib_bottom]
+    if rib_fillet and fillet_start is not None and fillet_start < rib_bottom:
+        span = rib_bottom - fillet_start
+        zs += [fillet_start + span * t for t in (0.125, 0.25, 0.5, 0.75)]
     zs += [rib_bottom, height, height + open_margin]
 
     profiles = []
@@ -122,7 +157,10 @@ def bin_inner_space(
 
         width = 2 * half_w - off_left - off_right - 2 * finish
         depth = 2 * half_d - off_back - off_front - 2 * finish
-        radius = GF_R_CORNER - max(0.0, max(offsets)) - finish
+        radius = max(
+            GF_R_CORNER - max(0.0, max(offsets)) - finish,
+            rib_fillet_at(z),
+        )
         cx = (off_left - off_right) / 2
         cy = (off_front - off_back) / 2
         profiles.append((width, depth, max(0.2, radius), z, cx, cy))
