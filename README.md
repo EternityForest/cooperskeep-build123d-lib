@@ -39,12 +39,20 @@ counts, base height, trough count, perforation sizes, ...).
 ```python
 from build123d import Pos
 from gridfinity import (
-    GF_BASE_H, base_foot, bin_inner_space, outer_shape,
+    GF_BASE_H, bin_inner_space, carcass_height, outer_shape,
     stacking_lip_tool, tiled_feet,
 )
 
 part = outer_shape(10, 5, 3) + tiled_feet(5, 3)
-part -= bin_inner_space(1.2, 60.85, 5, 3)
+# height is the total up to the lip top (carcass_height); wall is one thickness
+# or a (left, back, right, front) tuple.  A negative front wall opens the front.
+part -= bin_inner_space(
+    bottom_thickness=1.2,
+    height=carcass_height(10),
+    w=5,
+    d=3,
+    wall=(1.6, 1.6, 1.6, -20.0),
+)
 part -= stacking_lip_tool(10, 5, 3)
 bed_ready = Pos(0, 0, GF_BASE_H) * part   # feet on the print bed
 ```

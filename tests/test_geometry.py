@@ -5,6 +5,7 @@ from build123d import Pos
 
 from gridfinity import (
     GF_BASE_H,
+    GF_WALL,
     bin_inner_space,
     base_foot,
     carcass_height,
@@ -51,7 +52,15 @@ def test_outer_shape_dimensions():
 
 def test_cutters_are_valid_solids():
     cutters = [
-        bin_inner_space(31.2, 60.85, 5, 3),
+        bin_inner_space(31.2, carcass_height(10), 5, 3),
+        bin_inner_space(
+            31.2,
+            carcass_height(10),
+            5,
+            3,
+            wall=(2.4, GF_WALL, 2.4, -20.0),
+            rib_height=3.0,
+        ),
         stacking_lip_cutter_1x1(),
         trough(0, 50.55, 207.1, 22, 1.2, 31.2, r=2.55),
         weight_saving_punch_squeezed_hexagon(

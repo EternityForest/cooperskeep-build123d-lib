@@ -20,9 +20,11 @@ from gridfinity import (
     GF_BASE_H,
     GF_GAP,
     GF_GRID,
+    GF_LIP_DEPTH,
     GF_R_CORNER,
     GF_WALL,
     bin_inner_space,
+    carcass_height,
     lip_base,
     outer_shape,
     stacking_lip_tool,
@@ -41,7 +43,16 @@ class PcbShelfParams:
     h_units: int = 10
 
     base_h: float = 31.2  # solid base the troughs are cut into
-    floor_t: float = 1.2  # material left under a trough
+    floor_t: float = 0.6  # material left under a trough
+
+    # Walls are (left, back, right, front).  Side walls can go up to 2.4 mm
+    # (just under GF_LIP_DEPTH); the negative front wall opens the front above
+    # base_h.  Keep extra_rib_thickness at 0 for stackable parts.
+    side_wall: float = 2.4
+    back_wall: float = GF_WALL
+    front_open: float = -20.0
+    rib_height: float = 3.0
+    extra_rib_thickness: float = 0.0
 
     n_troughs: int = 5
     trough_y: float = 22.0  # trough width (front-to-back) at the top
@@ -50,10 +61,6 @@ class PcbShelfParams:
     trough_round: float = 3.0  # trough floor fillet
 
     punch: bool = True
-    hex_w: float = 8.0
-    hex_h: float = 12.8  # 8 x 1.6, "squeezed"
-    hex_gap: float = 2.4
-    hex_margin: float = 4.0
     ridge_z0: float = 2.0  # solid floor kept under the divider punches
 
 
@@ -62,25 +69,33 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
     p = params or PcbShelfParams()
 
     w, d, h = p.w_units, p.d_units, p.h_units
-    inner_height = lip_base(h) - 3 - 1.4  # straight cavity top below lip support
+    walls = (p.side_wall, p.back_wall, p.side_wall, p.front_open)
 
     env_w = w * GF_GRID - GF_GAP
     env_d = d * GF_GRID - GF_GAP
-    in_w = env_w - 2 * GF_WALL
-    in_d = env_d - 2 * GF_WALL
+    in_w = env_w - 2 * p.side_wall
+    back_face = env_d / 2 - p.back_wall
 
     # Troughs are packed against the back (+Y) wall; their corner radius matches
-    # the cavity's inner radius so they align with the back wall.
-    trough_r = GF_R_CORNER - GF_WALL
+    # the cavity's inner radius (set by the thicker side walls) so they align
+    # with the back wall.
+    trough_r = GF_R_CORNER - p.side_wall
     spacing = p.trough_y + p.ridge
-    cy_back = in_d / 2 - p.trough_y / 2
+    cy_back = back_face - p.trough_y / 2
 
     body = outer_shape(h, w, d) + tiled_feet(w, d)
 
-    cavity = bin_inner_space(p.base_h, inner_height, w, d)
-    body -= cavity
-    # A copy of the cavity brought forward removes the front wall only.
-    body -= Pos(0, -20, 0) * cavity
+    # One cavity: the negative front wall extends it through the front face,
+    # opening the front above base_h without a second cutter copy.
+    body -= bin_inner_space(
+        p.base_h,
+        carcass_height(h),
+        w,
+        d,
+        wall=walls,
+        rib_height=p.rib_height,
+        extra_rib_thickness=p.extra_rib_thickness,
+    )
 
     for k in range(p.n_troughs):
         cy = cy_back - (p.n_troughs - 1 - k) * spacing
@@ -98,17 +113,19 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
 
     if p.punch:
         wall_z0 = p.base_h
-        wall_h = inner_height - p.base_h
-        punch_len = GF_WALL + 4
+
+        # Highest z where the thinnest straight cavity wall ends; the automatic
+        # 45-degree taper starts above it, so keep the upper perforation below.
+        rib_bottom = lip_base(h) - p.rib_height
+        thinnest_wall = min(wall for wall in walls if wall >= 0)
+        max_taper = max(0.0, GF_LIP_DEPTH + p.extra_rib_thickness - thinnest_wall)
+        wall_h = rib_bottom - max_taper - p.base_h
+        punch_len = max(p.side_wall, p.back_wall) + 4
 
         body -= Pos(0, env_d / 2, wall_z0) * weight_saving_punch_squeezed_hexagon(
             env_w,
             wall_h,
             punch_len,
-            p.hex_w,
-            p.hex_h,
-            p.hex_gap,
-            margin=p.hex_margin,
         )
         for sx in (-1, 1):
             body -= (
@@ -118,10 +135,7 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
                     env_d,
                     wall_h,
                     punch_len,
-                    p.hex_w,
-                    p.hex_h,
-                    p.hex_gap,
-                    margin=p.hex_margin,
+                    margin=6,
                 )
             )
 
@@ -129,9 +143,9 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
         # dividers.  The punch is bounded to the trough's straight opening at the
         # side-wall face (not its full width) so the hex bounding box stays clear
         # of the divider walls and the trough corner / floor fillets, and it only
-        # pierces the 1.2 mm wall rather than gouging toward those fillets.
+        # pierces the wall rather than gouging toward those fillets.
         side_open_w = p.trough_y - 2 * trough_r
-        side_low_punch = GF_WALL + 5
+        side_low_punch = max(p.side_wall, p.back_wall) + 15
         for sx in (-1, 1):
             for k in range(p.n_troughs):
                 cy = cy_back - (p.n_troughs - 1 - k) * spacing
@@ -142,12 +156,21 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
                         side_open_w,
                         p.base_h,
                         side_low_punch,
-                        p.hex_w,
-                        p.hex_h,
-                        p.hex_gap,
-                        margin=p.hex_margin,
+                        margin=1.2,
                     )
                 )
+
+        # Front and back bottom walls: perforate the base region of the front
+        # (above it the front is already open) and back walls to match the side
+        # walls.  Kept to the inner width with the usual margin so the hexes stay
+        # clear of the rounded outer corners.
+        for sy in (-1, 1):
+            body -= Pos(0, sy * env_d / 2, 0) * weight_saving_punch_squeezed_hexagon(
+                env_w,
+                p.base_h,
+                side_low_punch,
+                margin=4,
+            )
 
         for k in range(p.n_troughs - 1):
             cy = cy_back - (p.n_troughs - 1 - k) * spacing + spacing / 2
@@ -155,10 +178,7 @@ def build_pcb_shelf(params: PcbShelfParams | None = None) -> Part:
                 in_w,
                 p.base_h - p.ridge_z0,
                 p.ridge + 8,
-                p.hex_w,
-                p.hex_h,
-                p.hex_gap,
-                margin=p.hex_margin,
+                margin=4,
             )
 
     body -= stacking_lip_tool(h, w, d)
@@ -169,9 +189,14 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="build/pcb_shelf.stl", help="STL output path")
     parser.add_argument("--step", default=None, help="optional STEP output path")
-    parser.add_argument("--tolerance", type=float, default=0.05, help="STL linear tolerance (mm)")
     parser.add_argument(
-        "--angular-tolerance", type=float, default=0.2, help="STL angular tolerance (rad)"
+        "--tolerance", type=float, default=0.05, help="STL linear tolerance (mm)"
+    )
+    parser.add_argument(
+        "--angular-tolerance",
+        type=float,
+        default=0.2,
+        help="STL angular tolerance (rad)",
     )
     args = parser.parse_args(argv)
 

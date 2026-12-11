@@ -34,12 +34,12 @@ def weight_saving_punch_squeezed_hexagon(
     x: float,
     z: float,
     punch_length: float,
-    hex_w: float = 0.0,
-    hex_h: float = 0.0,
-    gap: float = 0.0,
+    hex_w: float = 14.0,
+    hex_h: float = 8.0,
+    gap: float = 4,
     chamfer: float = 0.0,
-    corner_fillet: float = 0.0,
-    margin: float = 0.0,
+    corner_fillet: float = 3.0,
+    margin: float = 3.2,
 ) -> Compound:
     """Staggered squeezed-hex punch filling ``x`` (wide) by ``z`` (tall).
 
@@ -54,8 +54,8 @@ def weight_saving_punch_squeezed_hexagon(
     hh = hex_h if hex_h > 0 else zr / 3
     hw = hex_w if hex_w > 0 else hh / 1.6
     gp = gap if gap > 0 else hw * 0.15
-    ch = chamfer if chamfer > 0 else hw * 0.22
-    fr = corner_fillet if corner_fillet > 0 else hw * 0.10
+    ch = chamfer if chamfer > 0 else hw * 0.25
+    fr = corner_fillet if corner_fillet > 0 else 3.0
 
     n_cols = max(1, int(math.floor((xr + gp) / (hw + gp))))
     gap_x = (xr - n_cols * hw) / (n_cols - 1) if n_cols > 1 else 0.0
