@@ -47,12 +47,12 @@ class PcbShelfParams:
 
     # Walls are (left, back, right, front).  Side walls can go up to 2.4 mm
     # (just under GF_LIP_DEPTH); the negative front wall opens the front above
-    # base_h.  Keep extra_rib_thickness at 0 for stackable parts.
+    # base_h.  Extra rib thickness helps top items not fall onto bottom items
     side_wall: float = 2.4
     back_wall: float = GF_WALL
     front_open: float = -20.0
     rib_height: float = 3.0
-    extra_rib_thickness: float = 0.0
+    extra_rib_thickness: float = 3.2
 
     n_troughs: int = 5
     trough_y: float = 22.0  # trough width (front-to-back) at the top
