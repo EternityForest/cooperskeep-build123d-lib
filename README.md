@@ -17,6 +17,25 @@ Every part is assembled from rounded-rectangle lofts and reusable cutters:
 | Trough | `gridfinity.trough` | subtractive bay cutter with draft and filleted floor |
 | Grip flute | `gridfinity.grips` | subtractive rounded-end groove with a chamfered floor |
 | Weight saving | `gridfinity.perforation` | staggered squeezed-hex punch |
+| Cherry MX socket | `gridfinity.cherry_mx` | back-load twist-lock cutout for a Cherry MX switch |
+| Photogrammetry | `gridfinity.photogrammetry` | photos of a bas relief → watertight B-spline solid |
+
+## Colours and preview images
+
+Shape tools set their colour on the returned shape (`gridfinity.colors.POSITIVE`
+for material, `NEGATIVE` for cutters) and ship a low-quality AVIF preview in
+`src/gridfinity/img/`.  Previews are rendered headlessly with
+[F3D](https://f3d.app/) using a coloured glTF assembly, so each shape keeps its
+own colour.  Render one with the isometric CLI (it skips the work if the output
+already exists):
+
+```bash
+uv run iso-render gridfinity.cherry_mx:demo \
+    --output src/gridfinity/img/cherry_mx_back_load_cutout.avif
+```
+
+Add `--force` to regenerate, `name=value` to pass parameters to the target
+function, and see `AGENTS.md` for the conventions new shape tools follow.
 
 ## Quickstart
 
@@ -29,6 +48,17 @@ uv run pcb-shelf --out build/pcb_shelf.stl
 The worked example is `src/gridfinity/examples/pcb_shelf.py`; its
 `PcbShelfParams` dataclass is the place to start for a variant (change cell
 counts, base height, trough count, perforation sizes, ...).
+
+Reconstruct a relief from photos (CPU-only; needs the `relief` extra):
+
+```bash
+uv sync --extra relief
+uv run relief-from-images escutcheon.png --object-width-mm 120 \
+    --out build/escutcheon_relief.step
+```
+
+See `SKILL.md` §8 for the depth → mask → point cloud → mesh → B-spline →
+primitive pipeline.
 
 ## Coordinate convention
 

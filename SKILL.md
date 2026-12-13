@@ -222,6 +222,36 @@ groove has no sharp internal corner and is easier to print and clean.
 Place it on the back wall with `Pos(0, env_d / 2, z) * grip_groove(...)`; rotate
 `Rot(0, 0, ∓90)` for the right/left side walls.  Cut it out of the outer wall.
 
+### Joint navigation — `aim_joint_z(location, aim, x_aim=None)` → `RigidJoint`
+A free joint at `location` whose `+Z` axis points at the `aim` point, so parts
+are placed by intent (`joint.location * part`) instead of hand-computed Euler
+angles. Roll about `+Z` comes from `x_aim`: the frame is rolled so the `+X`
+half of the local XZ plane intersects the `x_aim` point. Without `x_aim` the
+roll is relative to the world axis least aligned with `+Z` (aiming along
+world `+Z` gives the identity orientation). Raises `ValueError` when
+`aim == location` or `x_aim` lies on the aim axis.
+
+### Fasteners — `NutInfo`, `nuts`, `nut_hole`, `side_entry_captive_nut` → `Part`
+Negative-space fastener holes, centred on the local Z axis and painted
+`NEGATIVE`. A `NutInfo(thread_diameter, across_flats, thickness)` describes a
+hex nut; `nuts.M3`…`nuts.M8` are the ISO 4032 sizes. `clearance` is per side
+everywhere.
+
+* `nut_hole(nut=nuts.M3, clearance=0.15, height=20)` — a hex shaft the nut
+  slides down into, sitting at `z = 0`: pocket across-flats is
+  `nut.across_flats + 2 * clearance`, vertices on ±X, flats facing ±Y, from
+  `z = 0` to `z = height`.
+* `side_entry_captive_nut(nut=nuts.M3, clearance=0.15, height=20,
+  slot_length=None, symmetric=False)` — a vertical screw shaft
+  (Ø `thread + 2 * clearance`) crossed at its base by a horizontal
+  rectangular slot pointing in `+X`. The slot is both entry channel and nut
+  pocket: width `across_flats + 2 * clearance` in Y, height
+  `thickness + 2 * clearance` in Z, running from just past the centred nut's
+  `-X` corner out to `slot_length` from the axis (default
+  `across_corners + 5`; set it to pierce the host's `+X` wall). Asymmetric
+  (default) the shaft is `z = 0…height` with the slot on `z = 0`;
+  `symmetric=True` centres shaft and slot on `z = 0` at the same total height.
+
 ### `weight_saving_punch_squeezed_hexagon(x, z, punch_length, hex_w=14, hex_h=8, gap=4, chamfer=0, corner_fillet=3, margin=3.2)` → `Compound`
 A **perforation tool** for lightening panels.  Fills an `x`-wide by `z`-tall
 region (centred on X, starting at local `z = 0`) with **staggered rows of
@@ -358,3 +388,101 @@ tall, and the printed part is that plus `4.75` of feet = `74.4`.
 | Feet don't sit on the bed | wrap the part in `Pos(0, 0, GF_BASE_H)` |
 | Stacked bins don't seat | `extra_rib_thickness > 0`, or a wall thicker than the lip with no taper — keep it `0` / let the taper reach the rib |
 | Cavity nudges into the outer corner | cavity radius should be `GF_R_CORNER - max(wall offsets)`; the function derives this |
+
+---
+
+## 8. Photogrammetry — photos → watertight B-rep relief
+
+`gridfinity.photogrammetry` turns photos of a bas-relief object (wood carving,
+escutcheon, plaque, ...) into a watertight faceted triangle mesh (STL) in
+millimetres.  It is **CPU-only and fully local**: no torch, no xformers.
+Meshing/remeshing use Open3D (screened Poisson utility), PyMeshLab and
+Triangle from the `[relief]` extra, all imported lazily.  No curve fitting
+is involved anywhere: the output is a manifold mesh suitable as a CAD
+drop-in/reference part (convert via an stl2step tool such as TrueForm if
+you need B-rep).
+
+```bash
+uv sync --extra relief          # onnxruntime + open3d + pymeshlab + triangle (CPU wheels)
+uv run relief-from-images escutcheon.png --object-width-mm 120 \
+    --relief-depth-mm 12 --debug-dir build/debug \
+    --out build/escutcheon_relief.stl
+```
+
+Pipeline (`image_to_relief` chains it end to end):
+
+1. **Depth + mask** — `estimate_depth` runs Depth-Anything-V2 ONNX (quantized
+   small by default, `base` for more detail) and `estimate_mask` runs rembg's
+   U2Net (`u2netp`, 4.6 MB).  Weights are cached under
+   `~/.cache/gridfinity-relief/`.  Multiple images go through the same sessions
+   and their clouds are merged.  The mask is **eroded** (~2 % of the image) and
+   the same band is **excluded from the background** before plane fitting:
+   depth models smooth depth across the silhouette, so those pixels are a low
+   apron, not object.  Foreground pixels whose inverse-depth gradient is
+   extreme relative to the face median (the transition core) are also
+   excluded — the apron band is wider than fixed erosion suggests.
+2. **Back-project** — DA-V2 outputs **inverse depth** (large = near) and no
+   camera intrinsics, so `backproject` uses an assumed-FOV pinhole
+   (`assumed_camera`, default 50°).
+3. **Align + scale** — `align_point_clouds` fits a robust plane (RANSAC
+   consensus + bounded least-squares refinement; statistics are reported
+   against the *whole* cloud so a degenerate slice cannot fake a good fit).
+   `reference="auto"` uses the **background** plane only when its inlier
+   fraction is trustworthy, otherwise the **object's dominant front face**:
+   relative-depth models frequently invent gradients on plain backdrops, which
+   would otherwise tilt the whole reconstruction.  The plane normal is mapped
+   to +Z with the yaw fixed to image-up (no random rotation about the normal),
+   and X/Y are scaled so the object spans `object_width_mm`.  With a
+   foreground reference, points far behind the front-face plane (silhouette
+   apron, table seen through holes) are **trimmed** at 8× the inlier residual
+   MAD (capped at 35 % of the object width) — left in, they occupy the whole
+   height range and crush the real carving under the Z anchor below.
+   **Monocular relative depth does not fix the depth/width ratio** — pass
+   `--relief-depth-mm` to rescale Z so the robust (p99.5−p0.5) height range
+   of the *kept* points matches it; without it a warning is logged when the
+   ratio looks implausible.
+4. **Through-holes** — segmentation fills keyholes/screw holes semantically,
+   so they are detected geometrically instead: fg pixels at table depth (far
+   below the base in the foreground frame), fully surrounded by face pixels,
+   form interior void components (nearby components are grouped); the rim is
+   the mid-inverse-depth contour of the transition (mapped via local affine
+   fits from face pixels — transition pixels' aligned XY is ray-displaced
+   and their global interpolation folds).  Silhouette apron touches the mask
+   boundary and deep recesses sit near the base, not at table depth; both
+   are rejected.
+5. **Faceted plate (`faceted_relief_mesh`)** — constrained Delaunay
+   triangulation (Triangle, `pq28` + max-area) of the cleaned points with
+   rectangle outline (kept-cloud bbox) and hole polygons as constrained
+   segments gives the top sheet (measured z kept, Steiner points
+   interpolated); the bottom sheet reuses the triangulation at the flat
+   base (robust base minus `--base-thickness-mm`); vertical quad strips
+   along outline/hole boundaries stitch the sides — watertight by
+   construction.  Pinch vertices (boundary loops touching at a point) are
+   split via PyMeshLab manifold repair *before* remeshing (remeshing a
+   pinched mesh tears holes at the pinch).
+6. **Remesh + flatten** — PyMeshLab isotropic explicit remeshing to
+   `--target-edge-mm` (default 0.35 mm ⇒ ~450k triangles on a 120 mm
+   escutcheon, ~3 min meshing), then planar-patch flattening: face-connected
+   patches grown against a seed plane, PCA-refit, accepted when planar
+   within tolerance, interior vertices projected onto the plane (bottom
+   patch snapped exactly to the base plane).  Residual pinch/hole defects
+   are closed via merge + manifold repair + hole closing + fan fill.
+
+**Debug instrumentation** — `--debug-dir DIR` writes one PNG per stage
+(`view0_depth_inverse`, `mask_eroded`, `background_used`, `cloud_fg_camera`,
+`aligned_fg_top`, `aligned_fg_side_xz`, `faceted_mesh`, ...) plus
+`report.txt` with plane fits, scale, height percentiles, per-stage timings,
+hole areas and final mesh stats (volume, watertight).  Use it to see whether
+a bad result comes from the depth map, the mask, the plane, or the meshing.
+
+**Limitations:** single-view depth loses re-entrant detail (no undercuts);
+through-holes are recovered only when the depth model sees the table
+through them (keyhole/screw holes) and are formed as constrained segments
+in the triangulation; the plate outline is the kept-cloud bbox rectangle
+(a silhouette-fitted outline from the depth transition band is too
+ill-conditioned to trust); on illustration-like inputs the model may see a
+"scene" rather than a relief (non-planar background, strong depth gradient) —
+`reference="auto"` then falls back to the front-face plane, but the depth
+signal itself is the limiting factor.  `demo()` builds a synthetic relief
+through the whole chain (no downloads) and is the preview at
+`img/relief_demo.avif`.

@@ -4,10 +4,33 @@ version = "0.1.0"
 description = "Spec-accurate, reusable Gridfinity parts built with build123d"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
-dependencies = ["build123d>=0.14"]
+dependencies = [
+    "build123d>=0.14",
+    "f3d>=4.0.1",
+    "pillow>=11",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+# CPU-only image front-end for gridfinity.photogrammetry (depth + foreground
+# segmentation ONNX inference; open3d screened Poisson meshing; pymeshlab
+# isotropic remeshing; trimesh for raycast-free mesh I/O in tests/tools).
+relief = [
+    "manifold3d>=2",
+    "networkx>=3",
+    "onnxruntime>=1.17",
+    "open3d>=0.18",
+    "pymeshlab>=2025.7",
+    "rtree>=1",
+    "shapely>=2",
+    "triangle>=2024.0",
+    "trimesh>=4",
+]
 
 [project.scripts]
 pcb-shelf = "gridfinity.examples.pcb_shelf:main"
+iso-render = "gridfinity.render:main"
+relief-from-images = "gridfinity.photogrammetry:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
